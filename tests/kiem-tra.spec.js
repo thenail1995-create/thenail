@@ -478,8 +478,10 @@ test.describe('F. Nâng cấp giao diện 15/10/2026', () => {
     test(`Trang ${ten}: nút CTA hero bấm được ở desktop (nằm trong màn hình đầu, không bị che)`, async ({ page }) => {
       await moTrang(page, duongDan);
       const nut = page.locator('.hero-cta .btn');
-      expect(await nut.count(), 'Hero phải có 2 nút CTA').toBe(2);
-      for (let i = 0; i < 2; i++) {
+      // 22/12/2026: thêm nút "Chọn giờ trống" → /dat-lich/ cạnh nút Zalo (Hào chọn) → 3 nút
+      expect(await nut.count(), 'Hero phải có 3 nút CTA').toBe(3);
+      await expect(page.locator('.hero-cta a.btn[href="/dat-lich/"]'), 'Hero phải có nút trỏ /dat-lich/').toHaveCount(1);
+      for (let i = 0; i < 3; i++) {
         const ok = await nut.nth(i).evaluate((el) => {
           const r = el.getBoundingClientRect();
           if (r.bottom > window.innerHeight || r.top < 0) return false;
