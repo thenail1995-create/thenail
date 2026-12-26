@@ -588,7 +588,11 @@ test.describe('H. Hiệu ứng nghiêng hero còn chạy (scene giữ hộp, JS 
 test.describe('G. Điện thoại 390×844: hero + thanh đáy', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  for (const { ten, duongDan } of [{ ten: 'VI', duongDan: '/' }, { ten: 'EN', duongDan: '/en/' }]) {
+  // Mục 4 của thanh đáy: VI "Đặt lịch" → trang chọn giờ; EN "Book" vẫn ra Zalo (/dat-lich/ chỉ có tiếng Việt)
+  for (const { ten, duongDan, dichDatLich } of [
+    { ten: 'VI', duongDan: '/', dichDatLich: '/dat-lich/' },
+    { ten: 'EN', duongDan: '/en/', dichDatLich: 'https://zalo.me/0931415099' },
+  ]) {
     test(`Trang ${ten}: dải ảnh hero ở đúng chỗ, nút CTA bấm được (không bị .mbar che)`, async ({ page }) => {
       await page.goto(duongDan);
       await expect(page.locator('.loading-splash')).toHaveClass(/hidden/, { timeout: 6000 });
@@ -609,12 +613,12 @@ test.describe('G. Điện thoại 390×844: hero + thanh đáy', () => {
       expect(kq.ok, `Nút CTA bị che (top=${kq.tren}, bottom=${kq.duoi})`).toBe(true);
     });
 
-    test(`Trang ${ten}: thanh đáy .mbar có 4 mục (mục 4 là Đặt lịch/Book → Zalo), mỗi mục ≥44px, không tràn`, async ({ page }) => {
+    test(`Trang ${ten}: thanh đáy .mbar có 4 mục (mục 4 → ${dichDatLich}), mỗi mục ≥44px, không tràn`, async ({ page }) => {
       await page.goto(duongDan);
       await expect(page.locator('.loading-splash')).toHaveClass(/hidden/, { timeout: 6000 });
       const muc = page.locator('.mbar .mbar-item');
       expect(await muc.count()).toBe(4);
-      await expect(muc.nth(3)).toHaveAttribute('href', 'https://zalo.me/0931415099');
+      await expect(muc.nth(3)).toHaveAttribute('href', dichDatLich);
       for (let i = 0; i < 4; i++) {
         const b = await muc.nth(i).boundingBox();
         expect(b.width, `Mục mbar #${i} rộng ${b.width}`).toBeGreaterThanOrEqual(44);
@@ -646,5 +650,146 @@ test.describe('G. Điện thoại 390×844: hero + thanh đáy', () => {
     await page.evaluate(() => window.scrollBy(0, 150));
     const ok = await nut.evaluate((el) => { const r = el.getBoundingClientRect(); const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!t && (t === el || el.contains(t)); });
     expect(ok).toBe(true);
+  });
+});
+
+// ===== I. Đường sang trang chọn giờ /dat-lich/ (26/12/2026) =====
+// Vì sao có: 22–25/12 khách xem web bằng điện thoại 58 lượt mà chỉ 1 lượt tới được /dat-lich/; 9/11 trang không có đường nào sang đó.
+test.describe('I. Đường sang trang chọn giờ /dat-lich/', () => {
+  const ZALO = 'https://zalo.me/0931415099';
+  const TRANG_CON = ['bang-gia', 'son-thach', 'son-mat-meo-chrome', 've-mong-nghe-thuat', 'up-mong-gel', 'nail-nguyen-tri-phuong', 'mong-yeu-de-gay', 'chinh-sach-rieng-tu', 'dieu-khoan'];
+  const DIEN_THOAI = { width: 390, height: 844 };
+
+  // Máy kiểm mở nhiều trang: chặn Google Analytics để không cộng thêm lượt xem giả
+  test.beforeEach(async ({ page }) => {
+    await page.route(/googletagmanager\.com|google-analytics\.com/, (r) => r.abort());
+  });
+
+  async function duongDanTrongSitemap(request) {
+    const xml = await (await request.get('/sitemap.xml')).text();
+    return [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1].trim()).pathname);
+  }
+
+  async function mo(page, duongDan) {
+    await page.goto(duongDan, { waitUntil: 'domcontentloaded' });
+    if (await page.locator('.loading-splash').count()) {
+      await expect(page.locator('.loading-splash')).toHaveClass(/hidden/, { timeout: 15000 });
+    }
+  }
+
+  // Nút khách bấm được thật: có hộp, nằm trọn trong bề ngang màn hình, điểm giữa không bị thứ khác đè.
+  // (Nút "Đặt lịch" trên menu trang con ở điện thoại nằm ngoài mép phải màn hình → không tính.)
+  async function bamDuoc(nut) {
+    if (!(await nut.isVisible())) return false;
+    await nut.evaluate((el) => { if (!el.closest('.mbar')) el.scrollIntoView({ block: 'center', behavior: 'instant' }); });
+    return nut.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.left < 0 || r.right > window.innerWidth || r.top < 0 || r.bottom > window.innerHeight) return false;
+      const tren = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !!tren && (tren === el || el.contains(tren));
+    });
+  }
+
+  test('Mọi trang trong sitemap: ở điện thoại có nút bấm được sang /dat-lich/', async ({ page, request }) => {
+    test.setTimeout(180000);
+    await page.setViewportSize(DIEN_THOAI);
+    const trang = await duongDanTrongSitemap(request);
+    expect(trang.length, 'sitemap.xml phải có trang').toBeGreaterThan(0);
+    const thieu = [];
+    for (const d of trang) {
+      await mo(page, d);
+      let co = false;
+      for (const nut of await page.locator('a[href="/dat-lich/"]').all()) co = co || (await bamDuoc(nut));
+      if (!co) thieu.push(d);
+    }
+    expect(thieu, `Trang không có đường sang /dat-lich/ trên điện thoại: ${thieu.join(', ')}`).toEqual([]);
+  });
+
+  test('Mọi trang trong sitemap: nút ghi "Đặt lịch" mở /dat-lich/, nút ghi chữ Zalo vẫn ra Zalo', async ({ page, request }) => {
+    test.setTimeout(180000);
+    const sai = [];
+    for (const d of await duongDanTrongSitemap(request)) {
+      await page.goto(d, { waitUntil: 'domcontentloaded' });
+      const nut = await page.locator('a').evaluateAll((els) => els.map((a) => ({ chu: (a.textContent || '').trim(), href: a.getAttribute('href') || '' })));
+      expect(nut.some((n) => n.href.startsWith(ZALO)), `Trang ${d} phải còn nút Zalo`).toBe(true);
+      for (const n of nut) {
+        if (n.chu === 'Đặt lịch' && n.href !== '/dat-lich/') sai.push(`${d}: "${n.chu}" → ${n.href}`);
+        if (/zalo/i.test(n.chu) && !n.href.startsWith(ZALO)) sai.push(`${d}: "${n.chu}" → ${n.href}`);
+      }
+    }
+    expect(sai, `Nút dẫn sai chỗ:\n${sai.join('\n')}`).toEqual([]);
+  });
+
+  test('9 trang con: thanh đáy 2 nút, cao ≥44px, không tràn ngang ở 360/390/430px, không che dòng cuối trang', async ({ page }) => {
+    test.setTimeout(240000);
+    for (const d of TRANG_CON) {
+      await page.goto(`/${d}/`, { waitUntil: 'load' });
+      const nut = page.locator('.mbar .mbar-item');
+      await expect(nut, `Trang /${d}/: thanh đáy phải có đúng 2 nút`).toHaveCount(2);
+      await expect(page.locator(`.mbar a[href="${ZALO}"]`)).toHaveText('Nhắn Zalo');
+      await expect(page.locator('.mbar a[href="/dat-lich/"]')).toHaveText('Đặt lịch');
+      for (const rong of [360, 390, 430]) {
+        await page.setViewportSize({ width: rong, height: 844 });
+        const kq = await page.evaluate(() => {
+          window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+          const thanh = document.querySelector('.mbar').getBoundingClientRect();
+          return {
+            tran: document.documentElement.scrollWidth - window.innerWidth,
+            dayChan: document.querySelector('body > footer').getBoundingClientRect().bottom,
+            dinhThanh: thanh.top,
+            sat: Math.round(window.innerHeight - thanh.bottom),
+            nut: Array.from(document.querySelectorAll('.mbar .mbar-item')).map((el) => {
+              const r = el.getBoundingClientRect(), chu = el.querySelector('span');
+              return { cao: r.height, trai: r.left, phai: r.right, motDong: chu.getClientRects().length === 1 && chu.offsetHeight < 30 };
+            }),
+          };
+        });
+        const o = `/${d}/ ở ${rong}px`;
+        expect(kq.tran, `${o}: tràn ngang ${kq.tran}px`).toBeLessThanOrEqual(0);
+        expect(kq.sat, `${o}: thanh phải dính đáy màn hình`).toBe(0);
+        expect(kq.dayChan, `${o}: thanh che ${Math.round(kq.dayChan - kq.dinhThanh)}px cuối trang`).toBeLessThanOrEqual(kq.dinhThanh + 0.5);
+        for (const n of kq.nut) {
+          expect(n.cao, `${o}: nút cao ${n.cao}px`).toBeGreaterThanOrEqual(44);
+          expect(n.trai >= 0 && n.phai <= rong, `${o}: nút tràn mép (${n.trai}–${n.phai})`).toBe(true);
+          expect(n.motDong, `${o}: chữ trên nút bị xuống dòng`).toBe(true);
+        }
+      }
+    }
+  });
+
+  test('9 trang con ở máy tính: không hiện thanh đáy, nút "Đặt lịch" trên menu bấm được và mở /dat-lich/', async ({ page }) => {
+    test.setTimeout(120000);
+    for (const d of TRANG_CON) {
+      await page.goto(`/${d}/`, { waitUntil: 'load' });
+      await expect(page.locator('.mbar'), `Trang /${d}/: thanh đáy chỉ dành cho điện thoại`).toBeHidden();
+      const nut = page.locator('nav .links a.nav-btn');
+      await expect(nut).toHaveAttribute('href', '/dat-lich/');
+      expect(await bamDuoc(nut), `Trang /${d}/: nút "Đặt lịch" trên menu không bấm được`).toBe(true);
+    }
+  });
+
+  test('Trang chủ VI: menu và thanh đáy mở /dat-lich/; đổi sang EN thì "Book" giữ đích cũ, đổi lại VI thì về /dat-lich/', async ({ page }) => {
+    await page.setViewportSize(DIEN_THOAI);
+    await mo(page, '/');
+    const menu = page.locator('nav .links a.nav-btn');
+    const day = page.locator('.mbar .mbar-cta');
+    const kiem = async (chuMenu, dichMenu, chuDay, dichDay) => {
+      await expect(menu).toHaveText(chuMenu);
+      await expect(menu).toHaveAttribute('href', dichMenu);
+      await expect(day.locator('span')).toHaveText(chuDay);
+      await expect(day).toHaveAttribute('href', dichDay);
+    };
+    await kiem('Đặt lịch', '/dat-lich/', 'Đặt lịch', '/dat-lich/');
+    await page.locator('.lang-toggle').first().click();
+    await kiem('Book now', '#booking', 'Book', ZALO);
+    await page.locator('.lang-toggle').first().click();
+    await kiem('Đặt lịch', '/dat-lich/', 'Đặt lịch', '/dat-lich/');
+    // mở menu ba gạch rồi bấm thử: phải đi đúng địa chỉ. Chặn ở trình duyệt để máy kiểm không cộng thêm lượt vào số đếm khách.
+    let daDi = '';
+    await page.route('**/dat-lich/', (r) => { daDi = new URL(r.request().url()).pathname; return r.fulfill({ status: 200, contentType: 'text/html', body: '<title>ok</title>' }); });
+    await page.locator('#nav-toggle').click();
+    await expect(page.locator('#nav-links')).toHaveClass(/active/);
+    await menu.click();
+    await expect.poll(() => daDi).toBe('/dat-lich/');
   });
 });

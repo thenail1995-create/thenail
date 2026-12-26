@@ -466,7 +466,6 @@
       ['nav .links a[href="#about"]', 'About'],
       ['nav .links a[href="#contact"]', 'Contact'],
       ['nav .links a[href="/mau-mong/"]', 'Gallery'],
-      ['nav .links a[href="#booking"]', 'Book now'],
       ['.nav-info .addr', '📍 District 10, HCMC'],
       ['section.about .section-head .label', '— Our values —'],
       ['section.about .section-head h2', 'Every hand — a masterpiece'],
@@ -519,6 +518,11 @@
       nodes.forEach(function (el) {
         var t = el.getAttribute(lang === 'en' ? 'data-en' : 'data-vi');
         if (t != null) el.textContent = t;
+      });
+      // /dat-lich/ chỉ có tiếng Việt và chỉ nhận số điện thoại Việt Nam: đang xem tiếng Anh thì nút "Book" giữ đích cũ
+      [].forEach.call(document.querySelectorAll('[data-href-en]'), function (a) {
+        if (!a.hasAttribute('data-href-vi')) a.setAttribute('data-href-vi', a.getAttribute('href'));
+        a.setAttribute('href', a.getAttribute(lang === 'en' ? 'data-href-en' : 'data-href-vi'));
       });
       phNodes.forEach(function (el) {
         var p = el.getAttribute(lang === 'en' ? 'data-en-ph' : 'data-vi-ph');
