@@ -1775,7 +1775,7 @@
     /* layout dọc */
     section.contact .contact-grid { grid-template-columns: 1fr !important; }
     .map-col { flex-direction: column !important; gap: 14px; }
-    section.contact .map-actions { flex-direction: row !important; justify-content: center; margin: 0; }
+    section.contact .map-actions { flex-direction: row !important; flex-wrap: wrap; justify-content: center; margin: 0; }  /* máy dưới 352px: hai nút không vừa một hàng thì xuống hàng, không đẩy trang rộng ra */
 
     .hero-strip-m { display: flex !important; }   /* bật dải ảnh nail (2 hàng) — thắng rule .hero-strip-m{display:none} khai báo sau */
   }

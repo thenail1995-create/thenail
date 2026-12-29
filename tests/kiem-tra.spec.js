@@ -437,6 +437,21 @@ test.describe('E. Dùng được trên điện thoại', () => {
     });
   }
 
+  // Vụ 29/12/2026: hai nút dưới bản đồ không xuống hàng, đẩy trang rộng 351px ở máy 320px. Bài 375px ở trên không thấy.
+  for (const { ten, duongDan } of cacTrang) {
+    test(`Trang ${ten} không tràn ngang từ 320px tới 1280px`, async ({ page }) => {
+      await page.goto(duongDan);
+      await expect(page.locator('.loading-splash')).toHaveClass(/hidden/, { timeout: 6000 });
+      const hong = [];
+      for (const rong of [320, 335, 351, 360, 390, 430, 540, 700, 768, 820, 821, 1024, 1280]) {
+        await page.setViewportSize({ width: rong, height: 812 });
+        const tran = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        if (tran > 0) hong.push(`${rong}px tràn ${tran}px`);
+      }
+      expect(hong).toEqual([]);
+    });
+  }
+
   test('Vùng chạm đủ lớn (>= 44px) cho các nút quan trọng trên di động', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('.loading-splash')).toHaveClass(/hidden/, { timeout: 6000 });
